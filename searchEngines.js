@@ -3,6 +3,56 @@ const puppeteer = require('puppeteer-extra');
 const StealthPlugin = require('puppeteer-extra-plugin-stealth');
 puppeteer.use(StealthPlugin());
 
+const DEFAULT_DDG_USER_AGENTS = [
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15',
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+];
+
+function pickRandom(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function parseProxyForPuppeteer(rawProxy) {
+  const value = typeof rawProxy === 'string' ? rawProxy.trim() : '';
+  if (!value) return null;
+
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+
+  const proxyServer = `${parsed.protocol}//${parsed.host}`;
+  const username = parsed.username ? decodeURIComponent(parsed.username) : '';
+  const password = parsed.password ? decodeURIComponent(parsed.password) : '';
+
+  return {
+    proxyServer,
+    auth: username || password ? { username, password } : null,
+  };
+}
+
+function buildEngineRuntimeOptions(options = {}) {
+  const providedUserAgents = Array.isArray(options.userAgents) ? options.userAgents.filter(Boolean) : [];
+  const effectiveUserAgents = providedUserAgents.length > 0 ? providedUserAgents : DEFAULT_DDG_USER_AGENTS;
+  const selectedUserAgent = pickRandom(effectiveUserAgents);
+  const proxy = options.proxy || process.env.HTTPS_PROXY || process.env.HTTP_PROXY || '';
+  const proxyInfo = parseProxyForPuppeteer(proxy);
+  const launchOptions = { headless: "new" };
+  if (proxyInfo) {
+    launchOptions.args = [`--proxy-server=${proxyInfo.proxyServer}`];
+  }
+
+  return {
+    selectedUserAgent,
+    proxyInfo,
+    launchOptions,
+  };
+}
+
 function decodeBingCkUrl(href) {
   try {
     if (!href || !href.includes("bing.com/ck/a")) return href;
@@ -19,14 +69,18 @@ function decodeBingCkUrl(href) {
   }
 }
 
-async function googleSearch(query) {
-  const browser = await puppeteer.launch({ headless: "new" });
+async function googleSearch(query, options = {}) {
+  const { selectedUserAgent, proxyInfo, launchOptions } = buildEngineRuntimeOptions(options);
+  const browser = await puppeteer.launch(launchOptions);
   try {
     //https://serpapi.com/search-api    
     const page = await browser.newPage();
-    await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36'
-    );
+    if (proxyInfo && proxyInfo.auth) {
+      await page.authenticate(proxyInfo.auth);
+    }
+    if (selectedUserAgent) {
+      await page.setUserAgent(selectedUserAgent);
+    }
 
     await page.goto(
       `https://www.google.com.hk/search?q=${encodeURIComponent(
@@ -66,11 +120,18 @@ async function googleSearch(query) {
   }
 }
 
-async function bingSearch(query) {
-  const browser = await puppeteer.launch({ headless: "new" });
+async function bingSearch(query, options = {}) {
+  const { selectedUserAgent, proxyInfo, launchOptions } = buildEngineRuntimeOptions(options);
+  const browser = await puppeteer.launch(launchOptions);
   try {
     //https://serpapi.com/bing-search-api
     const page = await browser.newPage();
+    if (proxyInfo && proxyInfo.auth) {
+      await page.authenticate(proxyInfo.auth);
+    }
+    if (selectedUserAgent) {
+      await page.setUserAgent(selectedUserAgent);
+    }
     await page.goto(
       `https://www.bing.com/search?form=QBRE&q=${encodeURIComponent(query)}&cc=US`,
       { waitUntil: 'networkidle2' }
@@ -105,10 +166,17 @@ async function bingSearch(query) {
   }
 }
 
-async function yahooSearch(query) {
-  const browser = await puppeteer.launch({ headless: "new" });
+async function yahooSearch(query, options = {}) {
+  const { selectedUserAgent, proxyInfo, launchOptions } = buildEngineRuntimeOptions(options);
+  const browser = await puppeteer.launch(launchOptions);
   try {
     const page = await browser.newPage();
+    if (proxyInfo && proxyInfo.auth) {
+      await page.authenticate(proxyInfo.auth);
+    }
+    if (selectedUserAgent) {
+      await page.setUserAgent(selectedUserAgent);
+    }
     await page.goto(
       `https://search.yahoo.com/search?p=${encodeURIComponent(query)}&ei=UTF-8&fr=fp-tts&vc=us&vl=lang_en`,
       { waitUntil: 'networkidle2' }
@@ -145,12 +213,20 @@ async function yahooSearch(query) {
   }
 }
 
-async function duckduckgoSearch(query) {
-  const browser = await puppeteer.launch({ headless: "new" });
+async function duckduckgoSearch(query, options = {}) {
+  const { selectedUserAgent, proxyInfo, launchOptions } = buildEngineRuntimeOptions(options);
+
+  const browser = await puppeteer.launch(launchOptions);
   try {
     //https://serpapi.com/duckduckgo-search-api
     // 可以改区域，这些设置的是港区
     const page = await browser.newPage();
+    if (proxyInfo && proxyInfo.auth) {
+      await page.authenticate(proxyInfo.auth);
+    }
+    if (selectedUserAgent) {
+      await page.setUserAgent(selectedUserAgent);
+    }
     await page.goto(
       `https://duckduckgo.com/?q=${encodeURIComponent(query)}&kl=us-en&ia=web`,
       { waitUntil: 'networkidle2' }
