@@ -5,20 +5,20 @@ const {
   duckduckgoSearch,
 } = require("./searchEngines");
 
-async function searchEngineTool(query, engine) {
+async function searchEngineTool(query, engine, options = {}) {
   let results = [];
   switch (engine) {
     case "google":
-      results = await googleSearch(query);
+      results = await googleSearch(query, options);
       break;
     case "bing":
-      results = await bingSearch(query);
+      results = await bingSearch(query, options);
       break;
     case "yahoo":
-      results = await yahooSearch(query);
+      results = await yahooSearch(query, options);
       break;
     case "duckduckgo":
-      results = await duckduckgoSearch(query);
+      results = await duckduckgoSearch(query, options);
       break;
     default:
       throw new Error("Invalid search engine specified.");
